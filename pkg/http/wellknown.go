@@ -40,6 +40,9 @@ type WellKnown struct {
 	scopesSupported                  []string
 	disableDynamicClientRegistration bool
 	httpClient                       *http.Client
+	// proxyMode fields — set when oauth_proxy_client_id is configured
+	proxyMode bool
+	serverURL string
 }
 
 var _ http.Handler = &WellKnown{}
@@ -58,10 +61,17 @@ func WellKnownHandler(staticConfig *config.StaticConfig, httpClient *http.Client
 		disableDynamicClientRegistration: staticConfig.DisableDynamicClientRegistration,
 		scopesSupported:                  staticConfig.OAuthScopes,
 		httpClient:                       httpClient,
+		proxyMode:                        staticConfig.IsOAuthProxyMode(),
+		serverURL:                        strings.TrimSuffix(staticConfig.ServerURL, "/"),
 	}
 }
 
 func (w WellKnown) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	// In OAuth proxy mode, serve local metadata instead of proxying Keycloak.
+	if w.proxyMode {
+		w.serveLocalMetadata(writer, request)
+		return
+	}
 	if w.authorizationUrl == "" {
 		http.Error(writer, "Authorization URL is not configured", http.StatusNotFound)
 		return
@@ -123,4 +133,51 @@ func withCORSHeaders(writer http.ResponseWriter) {
 	writer.Header().Set("Access-Control-Allow-Origin", "*")
 	writer.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
 	writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+}
+
+// serveLocalMetadata serves self-hosted OAuth/.well-known metadata when OAuth
+// proxy mode is active. Claude Code (and other MCP clients) will discover the
+// server's own /oauth/* endpoints instead of Keycloak's endpoints.
+func (w WellKnown) serveLocalMetadata(writer http.ResponseWriter, request *http.Request) {
+	path := request.URL.EscapedPath()
+
+	var metadata map[string]interface{}
+	// Use prefix matching: Claude Code appends the resource path
+	// e.g. /.well-known/oauth-authorization-server/mcp
+	switch {
+	case strings.HasPrefix(path, oauthAuthorizationServerEndpoint),
+		strings.HasPrefix(path, openIDConfigurationEndpoint):
+		metadata = map[string]interface{}{
+			"issuer":                                w.serverURL,
+			"authorization_endpoint":                w.serverURL + "/oauth/authorize",
+			"token_endpoint":                        w.serverURL + "/oauth/token",
+			"registration_endpoint":                 w.serverURL + "/oauth/register",
+			"response_types_supported":              []string{"code"},
+			"grant_types_supported":                 []string{"authorization_code"},
+			"code_challenge_methods_supported":      []string{"S256"},
+			"token_endpoint_auth_methods_supported": []string{"client_secret_post"},
+		}
+		if len(w.scopesSupported) > 0 {
+			metadata["scopes_supported"] = w.scopesSupported
+		}
+	case strings.HasPrefix(path, oauthProtectedResourceEndpoint):
+		metadata = map[string]interface{}{
+			"resource":              w.serverURL,
+			"authorization_servers": []string{w.serverURL},
+		}
+	default:
+		http.Error(writer, "Not found", http.StatusNotFound)
+		return
+	}
+
+	body, err := json.Marshal(metadata)
+	if err != nil {
+		http.Error(writer, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
+	withCORSHeaders(writer)
+	writer.WriteHeader(http.StatusOK)
+	_, _ = writer.Write(body)
 }

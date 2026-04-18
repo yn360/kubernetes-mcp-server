@@ -346,6 +346,21 @@ func (m *MCPServerOptions) Validate() error {
 	if err := m.StaticConfig.ValidateRequireTLS(); err != nil {
 		return err
 	}
+	// Validate OAuth proxy mode requirements
+	if m.StaticConfig.IsOAuthProxyMode() {
+		if !m.StaticConfig.RequireOAuth {
+			return fmt.Errorf("oauth_proxy_client_id requires require_oauth = true")
+		}
+		if m.StaticConfig.OAuthProxyClientSecret == "" {
+			return fmt.Errorf("oauth_proxy_client_id requires oauth_proxy_client_secret")
+		}
+		if m.StaticConfig.ServerURL == "" {
+			return fmt.Errorf("oauth_proxy_client_id requires server_url")
+		}
+		if m.StaticConfig.AuthorizationURL == "" {
+			return fmt.Errorf("oauth_proxy_client_id requires authorization_url")
+		}
+	}
 	return nil
 }
 

@@ -73,8 +73,16 @@ type StaticConfig struct {
 	// StsAudience is the audience for the STS token exchange.
 	StsAudience string `toml:"sts_audience,omitempty"`
 	// StsScopes is the scopes for the STS token exchange.
-	StsScopes            []string `toml:"sts_scopes,omitempty"`
-	CertificateAuthority string   `toml:"certificate_authority,omitempty"`
+	StsScopes []string `toml:"sts_scopes,omitempty"`
+	// OAuthProxyClientID is the fixed client_id returned by /oauth/register.
+	// When non-empty, OAuth proxy mode is activated: the server acts as its own
+	// OAuth authorization server and proxies the flow through the upstream OIDC provider
+	// (AuthorizationURL) using the server's own credentials.
+	OAuthProxyClientID string `toml:"oauth_proxy_client_id,omitempty"`
+	// OAuthProxyClientSecret is used to authenticate to the upstream OIDC provider during
+	// token exchange. Inject via K8s Secret drop-in TOML (never put in values.yaml).
+	OAuthProxyClientSecret string   `toml:"oauth_proxy_client_secret,omitempty"`
+	CertificateAuthority   string   `toml:"certificate_authority,omitempty"`
 	ServerURL            string   `toml:"server_url,omitempty"`
 
 	// TLS configuration for the HTTP server
@@ -371,6 +379,12 @@ func (c *StaticConfig) GetToolsetConfig(name string) (api.ExtendedConfig, bool) 
 
 func (c *StaticConfig) IsRequireOAuth() bool {
 	return c.RequireOAuth
+}
+
+// IsOAuthProxyMode returns true when the server should act as its own OAuth
+// authorization server, proxying the flow through the upstream OIDC provider.
+func (c *StaticConfig) IsOAuthProxyMode() bool {
+	return c.OAuthProxyClientID != ""
 }
 
 func (c *StaticConfig) GetStsClientId() string {

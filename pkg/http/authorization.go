@@ -52,7 +52,8 @@ func AuthorizationMiddleware(staticConfig *config.StaticConfig, oidcProvider *oi
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if slices.Contains(infraPaths, r.URL.Path) ||
-				slices.Contains(WellKnownEndpoints, r.URL.EscapedPath()) {
+				slices.Contains(WellKnownEndpoints, r.URL.EscapedPath()) ||
+				(staticConfig.IsOAuthProxyMode() && strings.HasPrefix(r.URL.Path, "/oauth/")) {
 				next.ServeHTTP(w, r)
 				return
 			}

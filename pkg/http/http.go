@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -145,6 +146,16 @@ func Serve(ctx context.Context, mcpServer *mcp.Server, staticConfig *config.Stat
 	mux.HandleFunc(statsEndpoint, statsHandler(mcpServer))
 	mux.Handle(metricsEndpoint, mcpServer.GetMetrics().PrometheusHandler())
 	mux.Handle("/.well-known/", WellKnownHandler(staticConfig, httpClient))
+	if staticConfig.IsOAuthProxyMode() {
+		oauthProxy, err := NewOAuthProxy(staticConfig, oidcProvider)
+		if err != nil {
+			return fmt.Errorf("failed to initialize OAuth proxy: %w", err)
+		}
+		mux.HandleFunc("/oauth/register", oauthProxy.HandleRegister)
+		mux.HandleFunc("/oauth/authorize", oauthProxy.HandleAuthorize)
+		mux.HandleFunc("/oauth/callback", oauthProxy.HandleCallback)
+		mux.HandleFunc("/oauth/token", oauthProxy.HandleToken)
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

@@ -57,6 +57,10 @@ func getHTTPRoute(path string) string {
 	if strings.HasPrefix(path, "/.well-known/") {
 		return "/.well-known/*"
 	}
+	// Collapse all OAuth proxy endpoints to avoid high-cardinality traces
+	if strings.HasPrefix(path, "/oauth/") {
+		return "/oauth/*"
+	}
 	return path
 }
 
