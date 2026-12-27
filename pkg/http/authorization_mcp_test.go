@@ -453,6 +453,19 @@ func (s *AuthorizationSuite) TestAuthorizationExemptEndpointsFromOAuth() {
 	}
 }
 
+func (s *AuthorizationSuite) TestAuthorizationUnauthorizedIncludesResourceMetadata() {
+	s.StaticConfig.ServerURL = "https://k8s-mcp.example.com/"
+	s.StaticConfig.OAuthAudience = "k8s-mcp"
+	s.StartServer()
+
+	resp := s.HttpGet("")
+	s.T().Cleanup(func() { _ = resp.Body.Close() })
+
+	s.Equal(http.StatusUnauthorized, resp.StatusCode)
+	expected := `Bearer realm="Kubernetes MCP Server", audience="k8s-mcp", resource_metadata="https://k8s-mcp.example.com/.well-known/oauth-protected-resource", error="missing_token"`
+	s.Equal(expected, resp.Header.Get("WWW-Authenticate"))
+}
+
 func TestAuthorization(t *testing.T) {
 	suite.Run(t, new(AuthorizationSuite))
 }

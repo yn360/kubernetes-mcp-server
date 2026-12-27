@@ -66,6 +66,9 @@ func AuthorizationMiddleware(staticConfig *config.StaticConfig, oidcProvider *oi
 			if staticConfig.OAuthAudience != "" {
 				wwwAuthenticateHeader += fmt.Sprintf(`, audience="%s"`, staticConfig.OAuthAudience)
 			}
+			if staticConfig.ServerURL != "" {
+				wwwAuthenticateHeader += fmt.Sprintf(`, resource_metadata="%s%s"`, strings.TrimSuffix(staticConfig.ServerURL, "/"), oauthProtectedResourceEndpoint)
+			}
 
 			authHeader := r.Header.Get("Authorization")
 			if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
