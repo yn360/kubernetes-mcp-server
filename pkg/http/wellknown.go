@@ -162,7 +162,7 @@ func (w WellKnown) serveLocalMetadata(writer http.ResponseWriter, request *http.
 		}
 	case strings.HasPrefix(path, oauthProtectedResourceEndpoint):
 		metadata = map[string]interface{}{
-			"resource":              w.serverURL,
+			"resource":              w.serverURL + "/mcp",
 			"authorization_servers": []string{w.serverURL},
 		}
 	default:
