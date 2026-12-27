@@ -15,6 +15,15 @@ import (
 	"github.com/containers/kubernetes-mcp-server/pkg/config"
 )
 
+func isWellKnownPath(escapedPath string) bool {
+	for _, endpoint := range WellKnownEndpoints {
+		if escapedPath == endpoint || strings.HasPrefix(escapedPath, endpoint+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // write401 sends a 401/Unauthorized response with WWW-Authenticate header.
 func write401(w http.ResponseWriter, wwwAuthenticateHeader, errorType, message string) {
 	w.Header().Set("WWW-Authenticate", wwwAuthenticateHeader+fmt.Sprintf(`, error="%s"`, errorType))
@@ -52,7 +61,7 @@ func AuthorizationMiddleware(staticConfig *config.StaticConfig, oidcProvider *oi
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if slices.Contains(infraPaths, r.URL.Path) ||
-				slices.Contains(WellKnownEndpoints, r.URL.EscapedPath()) ||
+				isWellKnownPath(r.URL.EscapedPath()) ||
 				(staticConfig.IsOAuthProxyMode() && strings.HasPrefix(r.URL.Path, "/oauth/")) {
 				next.ServeHTTP(w, r)
 				return
