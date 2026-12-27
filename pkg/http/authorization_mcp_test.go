@@ -466,6 +466,22 @@ func (s *AuthorizationSuite) TestAuthorizationUnauthorizedIncludesResourceMetada
 	s.Equal(expected, resp.Header.Get("WWW-Authenticate"))
 }
 
+func (s *AuthorizationSuite) TestAuthorizationExemptWellKnownSubpaths() {
+	s.StartServer()
+
+	for _, path := range []string{
+		"/.well-known/oauth-protected-resource/mcp",
+		"/.well-known/oauth-authorization-server/mcp",
+	} {
+		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1:%s%s", s.StaticConfig.Port, path), nil)
+		s.Require().NoError(err)
+		resp, err := http.DefaultClient.Do(req)
+		s.Require().NoError(err)
+		s.T().Cleanup(func() { _ = resp.Body.Close() })
+		s.NotEqual(http.StatusUnauthorized, resp.StatusCode, "Expected %s to bypass OAuth middleware", path)
+	}
+}
+
 func TestAuthorization(t *testing.T) {
 	suite.Run(t, new(AuthorizationSuite))
 }
